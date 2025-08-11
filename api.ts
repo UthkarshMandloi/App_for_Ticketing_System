@@ -2,7 +2,7 @@
 export const API_BASE = 'https://ticketing-system-backend-3srm.onrender.com/api';
 
 // --- NEW: Login function ---
-export async function loginScanner(scannerId, scannerPassword) {
+export async function loginScanner(scannerId: string, scannerPassword: string) {
   const response = await fetch(`${API_BASE}/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -23,7 +23,7 @@ export async function fetchAllAttendees() {
 }
 
 // --- Function to fetch a single attendee ---
-export async function fetchAttendee(attendeeId) {
+export async function fetchAttendee(attendeeId: string) {
   const response = await fetch(`${API_BASE}/attendee/${encodeURIComponent(attendeeId)}`);
   if (!response.ok) {
     const errorData = await response.json();
@@ -33,7 +33,7 @@ export async function fetchAttendee(attendeeId) {
 }
 
 // --- Function to mark attendance ---
-export async function markAttendance(attendeeId, credentials) {
+export async function markAttendance(attendeeId: string, credentials: { scannerId: string; scannerPassword: string; }) {
   const response = await fetch(`${API_BASE}/attendee/${encodeURIComponent(attendeeId)}/mark`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

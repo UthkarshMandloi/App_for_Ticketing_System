@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider, useAuth } from '../context/AuthContext'; // Corrected path
 import { ActivityIndicator, View } from 'react-native';
 
 const InitialLayout = () => {
@@ -11,15 +11,21 @@ const InitialLayout = () => {
   useEffect(() => {
     if (isLoading) return;
 
-    const inTabsGroup = segments[0] === '(tabs)';
+    // --- FIX: The logic is now more flexible ---
+    // An "authenticated screen" is now defined as any screen inside the (tabs) group OR the attendee screen.
+    const inAuthGroup = segments[0] === '(tabs)' || segments[0] === 'attendee';
 
-    if (session && !inTabsGroup) {
-      router.replace('/(tabs)'); // Go to home screen
-    } else if (!session && inTabsGroup) {
+    // If the user has a session but is not in an authenticated screen, redirect them to the home screen.
+    if (session && !inAuthGroup) {
+      router.replace('/(tabs)'); 
+    } 
+    // If the user does NOT have a session and is trying to access an authenticated screen, redirect them to login.
+    else if (!session && inAuthGroup) {
       router.replace('/login');
     }
   }, [session, isLoading, segments]);
 
+  // Display a loading indicator while the session is being checked.
   if (isLoading) {
     return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator size="large" /></View>;
   }
@@ -28,6 +34,7 @@ const InitialLayout = () => {
     <Stack>
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      {/* The attendee screen is presented as a modal that slides up from the bottom */}
       <Stack.Screen name="attendee" options={{ title: 'Attendee Details', presentation: 'modal' }} />
     </Stack>
   );

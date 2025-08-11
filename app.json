@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "ticket-scanner-app",
-    "slug": "ticket-scanner-app",
+    "name": "Galaxy Pass",
+    "slug": "Galaxy Pass",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -20,7 +20,7 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "package": "com.uthkarsh_mandloi.ticketscannerapp"
+      "package": "app.galaxypass.scanner"
     },
     "web": {
       "bundler": "metro",
