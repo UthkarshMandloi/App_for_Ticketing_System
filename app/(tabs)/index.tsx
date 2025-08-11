@@ -1,75 +1,98 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, Text, FlatList, TextInput, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { useRouter, Link } from 'expo-router';
+import { useAuth } from '../context/AuthContext';
+import { fetchAllAttendees } from '../../api';
+import { Ionicons } from '@expo/vector-icons';
 
-import { HelloWave } from '@/components/HelloWave';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+interface Attendee {
+  attendee_id: string;
+  name: string;
+  attendance_status?: string;
+}
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const auth = useAuth() as any;
+  const [attendees, setAttendees] = useState<Attendee[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadAttendees = async () => {
+      try {
+        const data = await fetchAllAttendees();
+        setAttendees(data);
+      } catch (error) {
+        alert('Failed to load attendees.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadAttendees();
+  }, []);
+
+  const filteredAttendees = useMemo(() =>
+    attendees.filter(attendee =>
+      attendee.name.toLowerCase().includes(searchQuery.toLowerCase())
+    ), [attendees, searchQuery]
+  );
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Attendees</Text>
+        <TouchableOpacity onPress={auth?.logout}>
+          <Ionicons name="log-out-outline" size={28} color="#fff" />
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity style={styles.scanButton} onPress={() => router.push('/(tabs)/scanner')}>
+        <Ionicons name="qr-code" size={24} color="#fff" />
+        <Text style={styles.scanButtonText}>Scan for Attendance</Text>
+      </TouchableOpacity>
+
+      <TextInput
+        style={styles.searchBar}
+        placeholder="Search by name..."
+        placeholderTextColor="#999"
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+      />
+
+      {loading ? (
+        <ActivityIndicator size="large" color="#6200EE" />
+      ) : (
+        <FlatList
+          data={filteredAttendees}
+          keyExtractor={(item) => item.attendee_id}
+          renderItem={({ item }) => (
+            <Link href={{ pathname: '/attendee', params: { attendeeId: item.attendee_id } }} asChild>
+              <TouchableOpacity style={styles.attendeeItem}>
+                <View>
+                  <Text style={styles.attendeeName}>{item.name}</Text>
+                  <Text style={styles.attendeeStatus}>{item.attendance_status || 'Absent'}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={24} color="#6200EE" />
+              </TouchableOpacity>
+            </Link>
+          )}
+          ListEmptyComponent={<Text style={styles.emptyText}>No attendees found.</Text>}
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  container: { flex: 1, backgroundColor: '#f0eaff' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 15, backgroundColor: '#6200EE' },
+  title: { fontSize: 24, fontWeight: 'bold', color: '#fff' },
+  scanButton: { flexDirection: 'row', backgroundColor: '#3700B3', padding: 15, margin: 15, borderRadius: 30, alignItems: 'center', justifyContent: 'center', elevation: 3 },
+  scanButtonText: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginLeft: 10 },
+  searchBar: { height: 50, backgroundColor: '#fff', paddingHorizontal: 15, marginHorizontal: 15, marginBottom: 10, borderRadius: 25, fontSize: 16, elevation: 2 },
+  attendeeItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: 20, marginVertical: 5, marginHorizontal: 15, borderRadius: 10, elevation: 1 },
+  attendeeName: { fontSize: 18, fontWeight: '500' },
+  attendeeStatus: { fontSize: 14, color: 'gray' },
+  emptyText: { textAlign: 'center', marginTop: 20, color: 'gray' }
 });
