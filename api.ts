@@ -48,3 +48,23 @@ export async function markAttendance(attendeeId: string, credentials: { scannerI
   }
   return await response.json();
 }
+
+// --- Function to fetch statistics ---
+export async function fetchStats() {
+  const response = await fetch(`${API_BASE}/stats`);
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(errorData.detail || 'Failed to fetch stats');
+  }
+  return await response.json();
+}
+
+// --- NEW: Function to fetch branch-specific statistics ---
+export async function fetchBranchStats() {
+  const response = await fetch(`${API_BASE}/stats/by-branch`);
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(errorData.detail || 'Failed to fetch branch stats');
+  }
+  return await response.json();
+}

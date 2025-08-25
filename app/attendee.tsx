@@ -1,9 +1,11 @@
-import React, { useEffect, useState, useRef } from "react";
-import { View, Text, Button, ActivityIndicator, Alert, StyleSheet, Platform, ScrollView, Linking, TouchableOpacity, Animated, Easing } from "react-native";
+import React, { useEffect, useState, useRef, useCallback } from "react";
+import { View, Text, Button, ActivityIndicator, Alert, StyleSheet, Platform, ScrollView, Linking, TouchableOpacity, Animated, Easing, RefreshControl, Modal } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { fetchAttendee, markAttendance } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
+import { Audio } from 'expo-av';
+import * as Haptics from 'expo-haptics';
 
 interface Attendee {
   Name: string;
@@ -22,6 +24,73 @@ const AbsentIcon = () => (
   <Ionicons name="close-circle" size={24} color="#FF3B30" style={{ marginRight: 8 }} />
 );
 
+// --- NEW: Status Animation Overlay Component ---
+const StatusOverlay = ({ status, onAnimationEnd }: { status: 'loading' | 'success' | 'error' | null, onAnimationEnd: () => void }) => {
+  const scaleAnim = useRef(new Animated.Value(0.5)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (status) {
+      Animated.parallel([
+        Animated.timing(opacityAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
+        Animated.spring(scaleAnim, { toValue: 1, friction: 5, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [status]);
+
+  useEffect(() => {
+    if (status === 'success' || status === 'error') {
+      const timer = setTimeout(() => {
+        Animated.parallel([
+          Animated.timing(opacityAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
+          Animated.timing(scaleAnim, { toValue: 0.5, duration: 300, useNativeDriver: true }),
+        ]).start(() => {
+          onAnimationEnd();
+        });
+      }, 1500); // Hold the status icon for 1.5 seconds
+      return () => clearTimeout(timer);
+    }
+  }, [status, onAnimationEnd]);
+
+  if (!status) return null;
+
+  const renderContent = () => {
+    switch (status) {
+      case 'loading':
+        return <ActivityIndicator size="large" color="#fff" />;
+      case 'success':
+        return <Ionicons name="checkmark-done-outline" size={80} color="#fff" />;
+      case 'error':
+        return <Ionicons name="close-outline" size={80} color="#fff" />;
+      default:
+        return null;
+    }
+  };
+
+  const getBackgroundColor = () => {
+    switch (status) {
+      case 'success': return '#34C759'; // Green
+      case 'error': return '#FF3B30'; // Red
+      default: return 'rgba(0, 0, 0, 0.7)'; // Loading
+    }
+  };
+
+  return (
+    <Modal transparent visible={!!status}>
+      <View style={styles.overlayContainer}>
+        <Animated.View style={[
+          styles.statusBox,
+          { backgroundColor: getBackgroundColor() },
+          { opacity: opacityAnim, transform: [{ scale: scaleAnim }] }
+        ]}>
+          {renderContent()}
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+};
+
+
 export default function AttendeeScreen() {
   const router = useRouter();
   const { session } = useAuth();
@@ -29,11 +98,27 @@ export default function AttendeeScreen() {
   
   const [attendee, setAttendee] = useState<Attendee | null>(null);
   const [loading, setLoading] = useState(true);
-  const [marking, setMarking] = useState(false);
+  const [markingStatus, setMarkingStatus] = useState<'loading' | 'success' | 'error' | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Animation values
   const scaleAnim = useRef(new Animated.Value(0.95)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  const loadAttendee = useCallback(async () => {
+    const idToFetch = Array.isArray(attendeeId) ? attendeeId[0] : attendeeId;
+    if (!idToFetch) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const data = await fetchAttendee(idToFetch);
+      setAttendee(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not load attendee details.";
+      Alert.alert("Error Loading", message);
+    }
+  }, [attendeeId]);
 
   useEffect(() => {
     // Animate the card entrance
@@ -49,24 +134,19 @@ export default function AttendeeScreen() {
       useNativeDriver: true,
     }).start();
 
-    const idToFetch = Array.isArray(attendeeId) ? attendeeId[0] : attendeeId;
-    if (!idToFetch) {
-      setLoading(false);
-      return;
-    }
-    const loadAttendee = async () => {
-      try {
-        const data = await fetchAttendee(idToFetch);
-        setAttendee(data);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Could not load attendee details.";
-        Alert.alert("Error Loading", message);
-      } finally {
+    const initialLoad = async () => {
+        setLoading(true);
+        await loadAttendee();
         setLoading(false);
-      }
     };
-    loadAttendee();
-  }, [attendeeId]);
+    initialLoad();
+  }, [attendeeId, loadAttendee]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadAttendee();
+    setRefreshing(false);
+  }, [loadAttendee]);
 
   const handleMarkAttendance = async () => {
     const idToMark = Array.isArray(attendeeId) ? attendeeId[0] : attendeeId;
@@ -75,19 +155,31 @@ export default function AttendeeScreen() {
       return;
     }
 
-    setMarking(true);
+    setMarkingStatus('loading');
     try {
-      const res = await markAttendance(idToMark, session);
-      Alert.alert("Success!", res.message || "Attendance marked!", [
-          { text: 'Awesome!', onPress: () => router.back() }
-      ]);
-      setAttendee(prev => (prev ? { ...prev, attendance_status: "Attended" } : null));
+      await markAttendance(idToMark, session);
+      setMarkingStatus('success');
+      
+      // Play success sound
+      const { sound } = await Audio.Sound.createAsync(
+         require('../assets/success.mp3') // IMPORTANT: Add a success sound file here
+      );
+      await sound.playAsync();
+
     } catch (error) {
+      setMarkingStatus('error');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       const message = error instanceof Error ? error.message : "Failed to mark attendance.";
-      Alert.alert("Oops!", message);
-    } finally {
-      setMarking(false);
+      // Optionally show an alert for critical errors, but the UI shows feedback
+      console.error(message);
     }
+  };
+
+  const handleAnimationEnd = () => {
+    if (markingStatus === 'success') {
+      router.back();
+    }
+    setMarkingStatus(null);
   };
 
   const handlePressContact = (key: string, value: string) => {
@@ -112,10 +204,17 @@ export default function AttendeeScreen() {
   }
 
   const isPresent = attendee.attendance_status === "Attended";
+  const isMarking = markingStatus === 'loading';
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+      <StatusOverlay status={markingStatus} onAnimationEnd={handleAnimationEnd} />
+      <ScrollView 
+        contentContainerStyle={{ paddingBottom: 120 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4A90E2" />
+        }
+      >
         <Animated.View style={[styles.card, { opacity: opacityAnim, transform: [{ scale: scaleAnim }] }]}>
           <View style={styles.cardInnerBorder} />
           <Text style={styles.name}>{attendee["Name"] || "Unnamed Attendee"}</Text>
@@ -130,7 +229,6 @@ export default function AttendeeScreen() {
           <View style={styles.separator} />
 
           {Object.entries(attendee).map(([key, value]) => {
-            // --- FIX: Added "Attendee ID" and "Attendance" to the list of fields to hide ---
             const fieldsToHide = ['Name', 'attendee_id', 'attendance_ts', 'attendance_status', 'Attendee ID', 'Attendance'];
             if (fieldsToHide.includes(key)) return null;
             
@@ -153,12 +251,12 @@ export default function AttendeeScreen() {
       </ScrollView>
       <View style={styles.buttonContainer}>
         <TouchableOpacity 
-          style={[styles.actionButton, (marking || isPresent) && styles.buttonDisabled]}
+          style={[styles.actionButton, (isMarking || isPresent) && styles.buttonDisabled]}
           onPress={handleMarkAttendance}
-          disabled={marking || isPresent}
+          disabled={isMarking || isPresent}
         >
           <Text style={styles.actionButtonText}>
-            {marking ? "Marking..." : "Mark as Present"}
+            {isPresent ? "Already Checked In" : "Mark as Present"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -276,5 +374,19 @@ const styles = StyleSheet.create({
     fontSize: 18, 
     fontWeight: 'bold', 
     marginBottom: 20 
-  }
+  },
+  // --- NEW Styles for Overlay ---
+  overlayContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  statusBox: {
+    width: 150,
+    height: 150,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 });

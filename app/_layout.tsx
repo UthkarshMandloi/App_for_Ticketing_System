@@ -13,7 +13,7 @@ const InitialLayout = () => {
 
     // --- FIX: The logic is now more flexible ---
     // An "authenticated screen" is now defined as any screen inside the (tabs) group OR the attendee screen.
-    const inAuthGroup = segments[0] === '(tabs)' || segments[0] === 'attendee';
+    const inAuthGroup = segments[0] as string === '(tabs)' || segments[0] as string === 'attendee' || segments[0] as string === 'status';
 
     // If the user has a session but is not in an authenticated screen, redirect them to the home screen.
     if (session && !inAuthGroup) {
@@ -36,6 +36,7 @@ const InitialLayout = () => {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       {/* The attendee screen is presented as a modal that slides up from the bottom */}
       <Stack.Screen name="attendee" options={{ title: 'Attendee Details', presentation: 'modal' }} />
+      <Stack.Screen name="status" options={{ title: 'Status' }} />
     </Stack>
   );
 };
