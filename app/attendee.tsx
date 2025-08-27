@@ -94,7 +94,7 @@ const StatusOverlay = ({ status, onAnimationEnd }: { status: 'loading' | 'succes
 export default function AttendeeScreen() {
   const router = useRouter();
   const { session } = useAuth();
-  const { attendeeId } = useLocalSearchParams();
+  const { attendeeId, fromScanner } = useLocalSearchParams();
   
   const [attendee, setAttendee] = useState<Attendee | null>(null);
   const [loading, setLoading] = useState(true);
@@ -157,15 +157,29 @@ export default function AttendeeScreen() {
 
     setMarkingStatus('loading');
     try {
-      await markAttendance(idToMark, session);
-      setMarkingStatus('success');
-      
-      // Play success sound
-      const { sound } = await Audio.Sound.createAsync(
-         require('../assets/success.mp3') // IMPORTANT: Add a success sound file here
-      );
-      await sound.playAsync();
+      const res = await markAttendance(idToMark, session);
+      // Check if the response indicates success
+      if (res && res.message) {
+        setMarkingStatus('success');
+        
+        // Play success sound
+        const { sound } = await Audio.Sound.createAsync(
+            require('../assets/success.mp3') // IMPORTANT: Add a success sound file here
+        );
+        await sound.playAsync();
+  
+        // Haptics feedback for success
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        
+        // Update the local attendee status after successful marking
+        setAttendee(prev => (prev ? { ...prev, attendance_status: "Attended" } : null));
 
+      } else {
+        // Fallback to error if the API response doesn't confirm success
+        setMarkingStatus('error');
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        console.error("API call succeeded but response format was unexpected.");
+      }
     } catch (error) {
       setMarkingStatus('error');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -177,9 +191,15 @@ export default function AttendeeScreen() {
 
   const handleAnimationEnd = () => {
     if (markingStatus === 'success') {
-      router.back();
+      if (fromScanner === 'true') {
+        router.replace('/scanner');
+      } else {
+        router.replace('/(tabs)'); // Or wherever the list view is
+      }
+    } else {
+      // For error, just close the overlay and stay on the page
+      setMarkingStatus(null);
     }
-    setMarkingStatus(null);
   };
 
   const handlePressContact = (key: string, value: string) => {

@@ -25,6 +25,14 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="qr-code" size={size} color={color} />,
         }}
       />
+    {/* --- ADD THIS NEW SCREEN --- */}
+    <Tabs.Screen
+      name="status" // The name matches the file name status.tsx
+      options={{
+        title: 'Stats',
+        tabBarIcon: ({ color, size }) => <Ionicons name="stats-chart-outline" size={size} color={color} />,
+      }}
+    />
     </Tabs>
   );
 }

@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Alert, TouchableOpacity, Animated, Easing, Platform, Button, TextInput, Modal } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, Text, StyleSheet, Alert, TouchableOpacity, Animated, Easing, Platform, TextInput, Modal } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function ScannerScreen() {
@@ -12,21 +12,28 @@ export default function ScannerScreen() {
   // --- NEW: State for the manual entry modal ---
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [manualId, setManualId] = useState('');
+  const [cameraKey, setCameraKey] = useState(0);
   
   const scanAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!permission) {
-      requestPermission();
-    }
+    requestPermission();
+  }, []);
 
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(scanAnim, { toValue: 1, duration: 2000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        Animated.timing(scanAnim, { toValue: 0, duration: 2000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      ])
-    ).start();
-  }, [permission]);
+  useFocusEffect(
+    useCallback(() => {
+      setScanned(false); // Reset scanner on focus
+      setCameraKey(prevKey => prevKey + 1); // Remount camera on focus
+      const animation = Animated.loop(
+        Animated.sequence([
+          Animated.timing(scanAnim, { toValue: 1, duration: 2000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.timing(scanAnim, { toValue: 0, duration: 2000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        ])
+      );
+      animation.start();
+      return () => animation.stop();
+    }, [scanAnim])
+  );
 
   const handleBarCodeScanned = ({ data }: { data: string }) => {
     if (!scanned) {
@@ -38,6 +45,10 @@ export default function ScannerScreen() {
   // --- FIX: Replaced Alert.prompt with a custom modal ---
   const handleManualEntry = () => {
     setIsModalVisible(true);
+  };
+
+  const refreshCamera = () => {
+    setCameraKey(prevKey => prevKey + 1);
   };
 
   const submitManualId = () => {
@@ -79,6 +90,8 @@ export default function ScannerScreen() {
   return (
     <View style={styles.container}>
       <CameraView
+        key={cameraKey}
+        facing={'back'}
         onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
         barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
         style={StyleSheet.absoluteFillObject}
@@ -86,6 +99,9 @@ export default function ScannerScreen() {
       <View style={styles.overlay}>
         <View style={styles.header}>
             <Text style={styles.headerText}>Scan QR Code</Text>
+            <TouchableOpacity onPress={refreshCamera} style={styles.refreshButton}>
+                <Ionicons name="refresh-circle" size={32} color="#fff" />
+            </TouchableOpacity>
         </View>
         
         <View style={styles.scanBoxContainer}>
@@ -147,11 +163,18 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'android' ? 40 : 60,
     paddingBottom: 20,
     alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
   },
   headerText: {
     color: '#fff',
     fontSize: 24,
     fontWeight: 'bold',
+  },
+  refreshButton: {
+    position: 'absolute',
+    right: 20,
+    top: Platform.OS === 'android' ? 38 : 58,
   },
   scanBoxContainer: {
     flex: 1,

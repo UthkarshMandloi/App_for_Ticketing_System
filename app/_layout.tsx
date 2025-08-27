@@ -36,7 +36,6 @@ const InitialLayout = () => {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       {/* The attendee screen is presented as a modal that slides up from the bottom */}
       <Stack.Screen name="attendee" options={{ title: 'Attendee Details', presentation: 'modal' }} />
-      <Stack.Screen name="status" options={{ title: 'Status' }} />
     </Stack>
   );
 };
